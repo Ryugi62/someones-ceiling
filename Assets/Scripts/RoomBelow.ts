@@ -12,6 +12,7 @@ const BY = FY + 34; // top of the mattress
 const LX = BX - 128; // bedside lamp
 const LZ = BZ - 34;
 export const LAMP: P3 = [LX, FY + 70, LZ];
+export const HEAD_AWAKE: P3 = [BX - 62, FY + 90, BZ];
 
 export function drawRoom(): LineMesh {
   const m = new LineMesh(WARM);

@@ -29,7 +29,10 @@
   ExportUid: 00000000-0000-0000-0000-000000000000
   PackagePolicy: CanBeUnpacked
   ScriptInputsHidden:
+    rustle: false
+    stepSound: false
     testDropAfter: false
+    testStep: false
     testStopAfterImpact: false
     thud: false
     vertexColor: false
@@ -44,6 +47,9 @@
   DefaultScriptInputs:
     - vertexColor: !<reference.Material> 00000000-0000-0000-0000-000000000000
       thud: !<reference.AudioTrackAsset> 00000000-0000-0000-0000-000000000000
+      stepSound: !<reference.AudioTrackAsset> 00000000-0000-0000-0000-000000000000
+      rustle: !<reference.AudioTrackAsset> 00000000-0000-0000-0000-000000000000
+      testStep: ""
       testDropAfter: !<float> 0.000000
       testStopAfterImpact: !<float> 0.000000
   ScriptTypes:
@@ -52,5 +58,8 @@
   InputLines:
     - '// @input Asset.Material vertexColor {"hint":"Unlit vertex color material"}'
     - // @input Asset.AudioTrackAsset thud
+    - // @input Asset.AudioTrackAsset stepSound
+    - // @input Asset.AudioTrackAsset rustle
+    - '// @input string testStep {"hint":"For tests: start at this step (hold, mat, matDrop, walk, slow, free). Empty = off"}'
     - '// @input float testDropAfter {"hint":"For tests: seconds after start to call drop(). 0 = off"}'
     - '// @input float testStopAfterImpact {"hint":"For tests: stop time this many seconds after the first impact. 0 = off"}'

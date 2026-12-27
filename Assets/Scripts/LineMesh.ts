@@ -194,6 +194,59 @@ export class RingMesh extends GlowMesh {
   }
 }
 
+/** Points around a rounded rectangle centered on 0, in its own plane. */
+const roundRect = (w: number, h: number, radius: number): [number, number][] => {
+  const PARTS = 8; // per corner
+  const p: [number, number][] = [];
+  for (let c = 0; c < 4; c++)
+    for (let i = 0; i <= PARTS; i++) {
+      const a = ((c + i / PARTS) * Math.PI) / 2;
+      const x = (c === 0 || c === 3 ? 1 : -1) * (w / 2 - radius);
+      const y = (c < 2 ? 1 : -1) * (h / 2 - radius);
+      p.push([x + Math.cos(a) * radius, y + Math.sin(a) * radius]);
+    }
+  return p;
+};
+
+/** The surface of a rounded rectangle, facing +z. */
+export class RoundRectFill extends GlowMesh {
+  constructor(w: number, h: number, radius: number, color: P3) {
+    super();
+    const edge = roundRect(w, h, radius).map(([x, y]): P3 => [x, y, 0]);
+    this.group([0, 0, 0], color, [[0, 0, 0], ...edge]);
+    for (let i = 0; i < edge.length; i++) this.indices.push(0, 1 + i, 1 + ((i + 1) % edge.length));
+  }
+}
+
+/** The border of a rounded rectangle, and straight lines inside it: [x1, y1, x2, y2]. */
+export class RoundRectLines extends GlowMesh {
+  constructor(w: number, h: number, radius: number, width: number, color: P3, inside: number[][] = [], insideColor = color, insideWidth = 0.5) {
+    super();
+    const outer = roundRect(w, h, radius);
+    const inner = roundRect(w - width * 2, h - width * 2, radius - width);
+    const points: P3[] = [];
+    outer.forEach(([x, y], i) => points.push([x, y, 0], [inner[i][0], inner[i][1], 0]));
+    this.group([0, 0, 0], color, points);
+    for (let i = 0; i < outer.length; i++) {
+      const a = i * 2;
+      const b = ((i + 1) % outer.length) * 2;
+      this.indices.push(a, b, a + 1, a + 1, b, b + 1);
+    }
+    for (const [x1, y1, x2, y2] of inside) {
+      const upright = x1 === x2;
+      const dx = upright ? insideWidth / 2 : 0;
+      const dy = upright ? 0 : insideWidth / 2;
+      const v = this.group([0, 0, 0], insideColor, [
+        [x1 - dx, y1 - dy, 0],
+        [x1 + dx, y1 + dy, 0],
+        [x2 - dx, y2 - dy, 0],
+        [x2 + dx, y2 + dy, 0],
+      ]);
+      this.indices.push(v, v + 1, v + 2, v + 2, v + 1, v + 3);
+    }
+  }
+}
+
 /** Round soft glow of radius 1, facing +z. Same color stops as the prototype's glow picture. */
 export class GlowDisc extends GlowMesh {
   constructor() {

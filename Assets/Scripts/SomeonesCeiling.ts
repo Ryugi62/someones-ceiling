@@ -2,20 +2,27 @@
 // Everything hangs under one root whose origin is the real floor: cm, y up, forward -z.
 import { Interactable } from "InteractionKit.lspkg/Components/Interaction/Interactable/Interactable";
 import { InteractableManipulation } from "InteractionKit.lspkg/Components/Interaction/InteractableManipulation/InteractableManipulation";
-import { GlowDisc, LineMesh, RingMesh, rgb, SolidMesh } from "./LineMesh";
-import { drawRoom, drawSitting, drawSleeping, LAMP } from "./RoomBelow";
-import { Kind, SleepModel, toyStrength } from "./SleepModel";
+import { GlowDisc, LineMesh, P3, RingMesh, rgb, SolidMesh } from "./LineMesh";
+import { AgainButton, Footprints, PlayMat, Words } from "./Props";
+import { drawRoom, drawSitting, drawSleeping, HEAD_AWAKE, LAMP } from "./RoomBelow";
+import { footStrength, Kind, MAT_START, MAT_WALK, SleepModel, STEP_LENGTH, toyStrength } from "./SleepModel";
+import { SAY, Step, Story } from "./Story";
+import { Walk } from "./Walk";
 
 const EYE_HEIGHT = 160; // used when the floor cannot be measured
 const FLOOR_SEARCH = 1; // seconds to compare surfaces after the first one is seen
 const GRAVITY = 981;
 const TOY_START = new vec3(0, 45, -215);
+const TOY_ASIDE = new vec3(-55, 40, -190); // in free play, clear of the last words
 const SOUND_SPEED = 620; // cm per second
 const MAX_SOUNDS = 10;
 const SOUND_LIFE = 7; // after this a sound no longer lights anything
 const RING_LIFE = 1.6;
 const GLOW_RADIUS = 165;
 const GIRL_MOST = 0.8; // light adds to the floor behind it: any brighter and red is full, so she turns yellow
+const MAT_BESIDE = { x: 95, z: -215 }; // where the mat waits to be dragged
+const LOUD = 0.14; // a footstep this strong after the mat leaves a loud print (normal walk .19, slow walk .09)
+const EDGE = { ahead: 100, w: 26, h: 44 }; // her lamp's glow at the edge of the view
 
 type Sound = { x: number; z: number; t: number; s: number };
 
@@ -35,6 +42,16 @@ export class SomeonesCeiling extends BaseScriptComponent {
   thud!: AudioTrackAsset;
 
   @input
+  stepSound!: AudioTrackAsset;
+
+  @input
+  rustle!: AudioTrackAsset;
+
+  @input
+  @hint("For tests: start at this step (hold, mat, matDrop, walk, slow, free). Empty = off")
+  testStep: string = "";
+
+  @input
   @hint("For tests: seconds after start to call drop(). 0 = off")
   testDropAfter: number = 0;
 
@@ -46,8 +63,17 @@ export class SomeonesCeiling extends BaseScriptComponent {
   private root!: SceneObject;
   private toy!: Transform;
   private toyObject!: SceneObject;
-  private impact!: Transform;
-  private audio!: AudioComponent;
+  private lens!: Camera;
+  private toyGrab!: InteractableManipulation;
+  private toySpeaker!: AudioComponent;
+  private footSpeaker!: AudioComponent;
+  private girlSpeaker!: AudioComponent;
+  private words!: Words;
+  private mat!: PlayMat;
+  private again!: AgainButton;
+  private prints!: Footprints;
+  private edge!: GlowDisc;
+  private edgeTransform!: Transform;
   private room!: LineMesh;
   private sleeping!: LineMesh;
   private sitting!: LineMesh;
@@ -55,6 +81,9 @@ export class SomeonesCeiling extends BaseScriptComponent {
   private glowTransform!: Transform;
   private rings: { mesh: RingMesh; transform: Transform }[] = [];
 
+  private story = new Story();
+  private walk = new Walk(STEP_LENGTH);
+  private wasAwake = false;
   private model = new SleepModel();
   private sounds: Sound[] = [];
   private fall: { from: number; t: number } | null = null;
@@ -76,6 +105,7 @@ export class SomeonesCeiling extends BaseScriptComponent {
   private onStart(): void {
     const cameraObject = this.findCamera();
     this.camera = cameraObject.getTransform();
+    this.lens = cameraObject.getComponent("Component.Camera") as Camera;
     if (!cameraObject.getComponent("Component.AudioListenerComponent"))
       cameraObject.createComponent("Component.AudioListenerComponent");
 
@@ -84,10 +114,28 @@ export class SomeonesCeiling extends BaseScriptComponent {
     this.root.getTransform().setWorldPosition(new vec3(eye.x, eye.y - EYE_HEIGHT, eye.z));
     this.startFloorSearch();
 
-    this.buildBelow();
+    // Later in this list is drawn on top.
+    const flat = this.glowMaterial(true);
+    this.buildBelow(flat);
+    this.mat = new PlayMat(this.root, flat);
+    this.mat.onDropped = () => {
+      const covered = Math.abs(TOY_START.x - this.mat.spot.x) < 55 && Math.abs(TOY_START.z - this.mat.spot.z) < 38;
+      print(`[mat] at x ${this.mat.spot.x.toFixed(0)} z ${this.mat.spot.z.toFixed(0)}, under the toy ${covered}`);
+      if (covered) this.story.matPlaced(this.clock);
+    };
+    this.prints = new Footprints(this.root, flat);
     this.buildToy();
-    this.buildSound();
+    this.again = new AgainButton(this.root, flat, () => this.reset());
+    this.words = new Words(this.root);
+    this.edge = new GlowDisc();
+    this.edgeTransform = this.edge.build("Edge Glow", this.root, flat).getTransform();
+    this.edgeTransform.setLocalScale(new vec3(EDGE.w / 2, EDGE.h / 2, 1));
+    this.toySpeaker = this.speaker("Toy Sound", this.thud);
+    this.footSpeaker = this.speaker("Foot Sound", this.stepSound);
+    this.girlSpeaker = this.speaker("Blanket Sound", this.rustle);
+    this.girlSpeaker.getTransform().setLocalPosition(new vec3(HEAD_AWAKE[0], HEAD_AWAKE[1], HEAD_AWAKE[2]));
     this.reset();
+    if (this.testStep) this.begin(this.story.enter(this.testStep as Step, this.clock));
 
     if (this.testDropAfter > 0) {
       const timer = this.createEvent("DelayedCallbackEvent");
@@ -100,20 +148,64 @@ export class SomeonesCeiling extends BaseScriptComponent {
 
   /** Lets go of the toy from its start height. */
   drop(): void {
+    this.toyObject.enabled = true;
     this.placeToy(TOY_START);
     this.letGo();
   }
 
-  /** Back to the start: toy in the air, nobody woken, nothing drawn below. */
+  /** Back to the first step: nobody woken, nothing drawn below. The Again button does this too. */
   reset(): void {
-    this.fall = null;
-    this.sounds = [];
-    this.model.reset();
-    this.seenAt = -99;
     this.lamp = 0;
-    this.placeToy(TOY_START);
     this.dt = 0;
+    this.begin(this.story.enter("quiet", this.clock));
     this.draw(this.clock);
+  }
+
+  // --- Steps ------------------------------------------------------------------------------------------------------
+
+  /** Sets the room up for a step. The same step can begin again. */
+  private begin(step: Step): void {
+    print(`[story] ${step}`);
+    if (step !== "free") {
+      this.sounds = [];
+      this.model.reset();
+      this.seenAt = -99;
+      this.prints.clear();
+      this.walk.reset();
+    }
+    if (step === "quiet") this.mat.object.enabled = false;
+    if (step === "mat") {
+      this.mat.place(MAT_BESIDE);
+      this.mat.object.enabled = true;
+    }
+    if (!this.mat.object.enabled && (step === "matDrop" || step === "walk" || step === "slow" || step === "free")) {
+      this.mat.place(step === "matDrop" ? MAT_START : MAT_WALK);
+      this.mat.object.enabled = true;
+    }
+    const walking = step === "walk" || step === "slow";
+    if (walking) this.mat.slideTo(MAT_WALK);
+    this.mat.canDrag = !walking;
+
+    // During the mat step the toy stays where it fell.
+    if (step !== "mat") {
+      this.fall = null;
+      this.placeToy(step === "free" ? TOY_ASIDE : TOY_START);
+      this.toyObject.enabled = step !== "quiet" && !walking;
+    }
+    this.toyGrab.setCanTranslate(step !== "mat");
+    this.again.object.enabled = step === "free";
+  }
+
+  private takeSteps(now: number): void {
+    if (this.story.step !== "walk" && this.story.step !== "slow" && this.story.step !== "free") return;
+    const p = this.camera.getWorldPosition().sub(this.root.getTransform().getWorldPosition());
+    const step = this.walk.move(p.x, p.z, this.dt);
+    if (!step) return;
+    const strength = footStrength(step.speed);
+    print(`[step] ${step.speed.toFixed(0)} cm/s, strength ${strength.toFixed(3)}, at x ${p.x.toFixed(0)} z ${p.z.toFixed(0)}`);
+    const s = this.sound(p.x, p.z, strength, now, "foot");
+    this.prints.add(p.x, p.z, s > LOUD);
+    this.story.footstep(now, s <= LOUD);
   }
 
   // --- Floor ------------------------------------------------------------------------------------------------------
@@ -191,9 +283,8 @@ export class SomeonesCeiling extends BaseScriptComponent {
     return m;
   }
 
-  private buildBelow(): void {
+  private buildBelow(flat: Material): void {
     const lines = this.glowMaterial(false);
-    const flat = this.glowMaterial(true);
     const below = this.child("Room Below", this.root);
     this.room = drawRoom();
     this.room.build("Bedroom", below, lines);
@@ -233,21 +324,25 @@ export class SomeonesCeiling extends BaseScriptComponent {
     const grab = this.toyObject.createComponent(InteractableManipulation.getTypeName()) as InteractableManipulation;
     grab.setCanRotate(false);
     grab.setCanScale(false);
-    grab.onManipulationStart.add(() => (this.fall = null));
+    grab.onManipulationStart.add(() => {
+      this.fall = null;
+      this.story.grab();
+    });
     grab.onManipulationEnd.add(() => this.letGo());
+    this.toyGrab = grab;
   }
 
-  private buildSound(): void {
-    const o = this.child("Impact Sound", this.root);
-    this.impact = o.getTransform();
-    this.audio = o.createComponent("Component.AudioComponent") as AudioComponent;
-    this.audio.audioTrack = this.thud;
-    const spatial = this.audio.spatialAudio;
+  /** Sound that comes from a place. */
+  private speaker(name: string, track: AudioTrackAsset): AudioComponent {
+    const audio = this.child(name, this.root).createComponent("Component.AudioComponent") as AudioComponent;
+    audio.audioTrack = track;
+    const spatial = audio.spatialAudio;
     spatial.enabled = true;
     spatial.positionEffect.enabled = true;
     spatial.distanceEffect.enabled = true;
     spatial.distanceEffect.minDistance = 200;
     spatial.distanceEffect.maxDistance = 1500;
+    return audio;
   }
 
   // --- What happens -----------------------------------------------------------------------------------------------
@@ -271,21 +366,25 @@ export class SomeonesCeiling extends BaseScriptComponent {
     this.toy.setLocalPosition(new vec3(p.x, Math.max(floor, y), p.z));
     if (y > floor) return;
     this.fall = null;
-    if (from - floor > 1) this.sound(p.x, p.z, toyStrength(from), now, "toy");
+    if (from - floor <= 1) return;
+    this.sound(p.x, p.z, toyStrength(from), now, "toy");
+    this.story.impact(now, this.model.onMat(p.x, p.z));
   }
 
-  /** Any sound on the floor: toy now, footsteps later. */
-  private sound(x: number, z: number, strength: number, now: number, kind: Kind): void {
+  /** Any sound on the floor. Returns how strong it still is after the mat. */
+  private sound(x: number, z: number, strength: number, now: number, kind: Kind): number {
     const s = this.model.hit(x, z, strength, now, kind);
     this.sounds.push({ x, z, t: now, s });
     if (this.sounds.length > MAX_SOUNDS) this.sounds.shift();
     const since = now - this.seenAt;
     if (since >= 4) this.seenAt = now + 0.35;
     else if (since > 0.4) this.seenAt = now - 0.4;
-    this.impact.setLocalPosition(new vec3(x, 0, z));
-    this.audio.volume = clamp01(0.15 + s); // the mat lowers s, so the thud gets quieter with it
-    this.audio.play(1);
-    print(`[sound] ${kind} strength ${s.toFixed(2)} sum ${this.model.sum.toFixed(2)} wakes ${this.model.awakeAt !== null}`);
+    const speaker = kind === "toy" ? this.toySpeaker : this.footSpeaker;
+    speaker.getTransform().setLocalPosition(new vec3(x, 0, z));
+    speaker.volume = clamp01(kind === "toy" ? 0.15 + s : 0.2 + s * 2); // the mat lowers s, so it gets quieter with it
+    speaker.play(1);
+    print(`[sound] ${kind} strength ${s.toFixed(3)} sum ${this.model.sum.toFixed(3)} wakes ${this.model.awakeAt !== null}`);
+    return s;
   }
 
   private onUpdate(): void {
@@ -295,16 +394,65 @@ export class SomeonesCeiling extends BaseScriptComponent {
       this.dt = Math.min(this.dt, Math.max(0, this.sounds[0].t + this.testStopAfterImpact - this.clock));
     this.clock += this.dt;
     const now = this.clock;
+    this.mat.update(this.dt);
+    this.model.mat = this.mat.object.enabled ? this.mat.spot : null;
     this.model.decay(this.dt);
     this.fallToy(now);
+    this.takeSteps(now);
     if (this.model.settle(now)) this.seenAt = -99;
+
+    const awake = this.isAwake(now);
+    if (awake && !this.wasAwake) {
+      print("[girl] sits up");
+      this.girlSpeaker.volume = 0.8;
+      this.girlSpeaker.play(1);
+    }
+    this.wasAwake = awake;
+    const next = this.story.update(now, awake);
+    if (next) this.begin(next);
     this.draw(now);
   }
 
   // --- Drawing ----------------------------------------------------------------------------------------------------
 
+  private isAwake(now: number): boolean {
+    return this.model.awakeAt !== null && now >= this.model.awakeAt;
+  }
+
+  /** Words about the toy stand behind the toy, wherever it fell. */
+  private drawWords(eye: vec3): void {
+    const say = this.story.says;
+    let at: P3 = say ? say.at : [0, 0, 0];
+    if (say && (say === SAY.wokeByToy || say === SAY.still)) {
+      const toy = this.toy.getLocalPosition();
+      at = [at[0] + toy.x - TOY_START.x, at[1], at[2] + toy.z - TOY_START.z];
+    }
+    this.words.show(say, at, eye);
+  }
+
+  /** If she is awake outside the view, her lamp's glow leaks in from that edge. */
+  private drawEdge(): void {
+    const eye = this.camera.getWorldPosition();
+    const turn = this.camera.getWorldRotation();
+    const her = this.root.getTransform().getWorldPosition().add(new vec3(HEAD_AWAKE[0], HEAD_AWAKE[1], HEAD_AWAKE[2]));
+    const q = turn.invert().multiplyVec3(her.sub(eye));
+    const hy = Math.tan(this.lens.fov / 2);
+    const hx = hy * this.lens.aspect;
+    const across = Math.abs(q.x) / hx;
+    const up = Math.abs(q.y) / hy;
+    const seen = q.z < 0 && across < -q.z && up < -q.z;
+    if (this.lamp <= 0 || seen) {
+      this.edge.hide();
+      return;
+    }
+    const k = EDGE.ahead / Math.max(across, up, 0.001);
+    this.edgeTransform.setWorldPosition(eye.add(turn.multiplyVec3(new vec3(q.x * k, q.y * k, -EDGE.ahead))));
+    this.edgeTransform.setWorldRotation(turn);
+    this.edge.light(() => this.lamp);
+  }
+
   private draw(now: number): void {
-    const awake = this.model.awakeAt !== null && now >= this.model.awakeAt;
+    const awake = this.isAwake(now);
     this.lamp = clamp01(this.lamp + (awake ? this.dt / 0.25 : -this.dt / 0.6));
     const up = awake || this.lamp > 0; // she lies down again once the lamp has faded
     this.sounds = this.sounds.filter((s) => now - s.t < SOUND_LIFE);
@@ -325,6 +473,11 @@ export class SomeonesCeiling extends BaseScriptComponent {
     } else this.glow.hide();
 
     this.drawRings(now);
+    this.prints.light(awake ? 0.3 : 1);
+    this.drawEdge();
+    const eye = this.camera.getWorldPosition();
+    this.drawWords(eye);
+    this.again.update(eye);
   }
 
   /** Lights lines only where the sound front has already passed. */
