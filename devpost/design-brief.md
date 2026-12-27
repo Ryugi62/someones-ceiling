@@ -70,7 +70,7 @@ Each one can be checked in Lens Studio's preview.
 ## Risks and open questions
 - The bed is about 5 m from your eyes, further than the 0.6 to 1.6 m that is comfortable for main content. It is large and made of thick lines. Feel unproven without glasses.
 - Looking down for long stretches may tire the neck. Text sits a little further out to bring the head up between tasks. Feel unproven.
-- How loud things are is a model we chose. Only the mat's effect comes from measurements: on Korean heated floors, twelve mats cut light impacts by 23 to 27 dB and heavy impacts, like footsteps, by only 1 to 4 dB (values read from figure 3 of https://dael.euracoustics.org/confs/fa2025/data/articles/000618.pdf).
+- How loud things are is a model we chose. Only the mat's effect comes from measurements: on a Korean heated floor, three mats cut light impacts by about 23 to 27 dB and heavy impacts (a rubber ball) by about 1 to 4 dB (values read from figure 3 of https://dael.euracoustics.org/confs/fa2025/data/articles/000618.pdf).
 
 ## A decision we reversed
 The first version said the mat protects her from everything. Then we read the measurements above. A mat stops a toy and barely touches a footstep, so the middle of the Lens was turned around: the mat works, and then you walk on it and she wakes up anyway.

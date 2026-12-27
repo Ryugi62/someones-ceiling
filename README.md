@@ -14,7 +14,7 @@ Mats stop toys. Not feet. The only thing that helps with feet is how you walk.
 
 ## What is measured and what is not
 
-The loudness values are ones we chose, not decibels. The mat's effect comes from measurements: on Korean heated floors, twelve mats cut light impacts by 23 to 27 dB and heavy impacts, like footsteps, by only 1 to 4 dB. We read those ranges from figure 3 of [this Forum Acusticum 2025 paper](https://dael.euracoustics.org/confs/fa2025/data/articles/000618.pdf).
+The loudness values are ones we chose, not decibels. The mat's effect comes from measurements: on a Korean heated floor, three mats cut light impacts by about 23 to 27 dB and heavy impacts (a rubber ball) by about 1 to 4 dB. We read those ranges from figure 3 of [this Forum Acusticum 2025 paper](https://dael.euracoustics.org/confs/fa2025/data/articles/000618.pdf).
 
 The girl is a line drawing of an invented person. The Lens does not listen, record, or know who lives below you.
 

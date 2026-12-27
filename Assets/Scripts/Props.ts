@@ -8,6 +8,7 @@ import { Say } from "./Story";
 const CREAM = "#fff6e6";
 const EM = 43.886; // text size that makes one em 1 cm tall
 const FARTHEST = 600; // cm, how far away the mat can be dragged
+export const AIMED_AT = 1.2; // how much brighter the toy and the mat's border get while a hand aims at or holds them
 
 const dim = (c: P3, k: number): P3 => c.map((v) => v * k) as P3;
 const child = (name: string, parent: SceneObject): SceneObject => {
@@ -76,6 +77,9 @@ export class PlayMat {
   private goal: Spot | null = null;
   private grip: Spot | null = null;
   private fill: RoundRectFill;
+  private lines: RoundRectLines;
+  private hovered = false;
+  private bright = false;
 
   constructor(private root: SceneObject, material: Material) {
     const { w, d } = MAT_SIZE;
@@ -91,10 +95,17 @@ export class PlayMat {
     lines.build("Mat Lines", this.object, material).getTransform().setLocalRotation(flat);
     this.fill.light(() => 1);
     lines.light(() => 1);
+    this.lines = lines;
 
     const pinch = pinchBox(this.object, new vec3(w, 2, d));
-    pinch.onHoverEnter.add(() => this.fill.light(() => (this.canDrag ? 2 : 1)));
-    pinch.onHoverExit.add(() => this.fill.light(() => 1));
+    pinch.onHoverEnter.add(() => {
+      this.hovered = true;
+      this.fill.light(() => (this.canDrag ? 2 : 1));
+    });
+    pinch.onHoverExit.add(() => {
+      this.hovered = false;
+      this.fill.light(() => 1);
+    });
     pinch.onTriggerStart.add((e) => {
       const p = this.canDrag ? this.under(e.interactor) : null;
       this.grip = p ? { x: p.x - this.spot.x, z: p.z - this.spot.z } : null;
@@ -140,6 +151,12 @@ export class PlayMat {
   }
 
   update(dt: number): void {
+    if (!this.object.enabled) this.hovered = false;
+    const bright = this.canDrag && (this.hovered || this.grip !== null);
+    if (bright !== this.bright) {
+      this.bright = bright;
+      this.lines.light((_x, _y, _z, group) => (group === 0 && bright ? AIMED_AT : 1)); // only the border
+    }
     if (!this.goal) return;
     const goal = this.goal;
     const u = 1 - Math.exp(-dt * (this.grip ? 25 : 6));

@@ -3,7 +3,7 @@
 import { Interactable } from "InteractionKit.lspkg/Components/Interaction/Interactable/Interactable";
 import { InteractableManipulation } from "InteractionKit.lspkg/Components/Interaction/InteractableManipulation/InteractableManipulation";
 import { GlowDisc, LineMesh, P3, RingMesh, rgb, SolidMesh } from "./LineMesh";
-import { AgainButton, Footprints, PlayMat, Words } from "./Props";
+import { AgainButton, AIMED_AT, Footprints, PlayMat, Words } from "./Props";
 import { drawRoom, drawSitting, drawSleeping, HEAD_AWAKE, LAMP } from "./RoomBelow";
 import { footStrength, Kind, MAT_START, MAT_WALK, SleepModel, STEP_LENGTH, toyStrength } from "./SleepModel";
 import { SAY, Step, Story } from "./Story";
@@ -65,6 +65,10 @@ export class SomeonesCeiling extends BaseScriptComponent {
   private toyObject!: SceneObject;
   private lens!: Camera;
   private toyGrab!: InteractableManipulation;
+  private car!: SolidMesh;
+  private toyHovered = false;
+  private toyHeld = false;
+  private toyBright = false;
   private toySpeaker!: AudioComponent;
   private footSpeaker!: AudioComponent;
   private girlSpeaker!: AudioComponent;
@@ -117,7 +121,9 @@ export class SomeonesCeiling extends BaseScriptComponent {
     // Later in this list is drawn on top.
     const flat = this.glowMaterial(true);
     this.buildBelow(flat);
-    this.mat = new PlayMat(this.root, flat);
+    const matLook = this.glowMaterial(true);
+    matLook.mainPass.depthTest = true; // the toy is solid, so it hides the part of the mat behind it
+    this.mat = new PlayMat(this.root, matLook);
     this.mat.onDropped = () => {
       const covered = Math.abs(TOY_START.x - this.mat.spot.x) < 55 && Math.abs(TOY_START.z - this.mat.spot.z) < 38;
       print(`[mat] at x ${this.mat.spot.x.toFixed(0)} z ${this.mat.spot.z.toFixed(0)}, under the toy ${covered}`);
@@ -313,6 +319,7 @@ export class SomeonesCeiling extends BaseScriptComponent {
     car.box(9, 5, 8, -1, 11, 0, rgb("#e8c07a"));
     for (const x of [-5.5, 5.5]) for (const z of [-5, 5]) car.wheel(3, 2, x, 3, z, rgb("#8f8a86"));
     car.build(this.toyObject, this.vertexColor.clone());
+    this.car = car;
 
     const collider = this.toyObject.createComponent("Physics.ColliderComponent") as ColliderComponent;
     const box = Shape.createBoxShape();
@@ -320,15 +327,21 @@ export class SomeonesCeiling extends BaseScriptComponent {
     collider.shape = box;
     collider.fitVisual = false;
 
-    this.toyObject.createComponent(Interactable.getTypeName());
+    const aim = this.toyObject.createComponent(Interactable.getTypeName()) as Interactable;
+    aim.onHoverEnter.add(() => (this.toyHovered = true));
+    aim.onHoverExit.add(() => (this.toyHovered = false));
     const grab = this.toyObject.createComponent(InteractableManipulation.getTypeName()) as InteractableManipulation;
     grab.setCanRotate(false);
     grab.setCanScale(false);
     grab.onManipulationStart.add(() => {
       this.fall = null;
+      this.toyHeld = true;
       this.story.grab();
     });
-    grab.onManipulationEnd.add(() => this.letGo());
+    grab.onManipulationEnd.add(() => {
+      this.toyHeld = false;
+      this.letGo();
+    });
     this.toyGrab = grab;
   }
 
@@ -451,7 +464,17 @@ export class SomeonesCeiling extends BaseScriptComponent {
     this.edge.light(() => this.lamp);
   }
 
+  /** A little brighter while a hand aims at it or holds it, but not when it cannot be picked up. */
+  private drawToy(): void {
+    if (!this.toyObject.enabled) this.toyHovered = this.toyHeld = false;
+    const bright = this.story.step !== "mat" && (this.toyHovered || this.toyHeld);
+    if (bright === this.toyBright) return;
+    this.toyBright = bright;
+    this.car.light(bright ? AIMED_AT : 1);
+  }
+
   private draw(now: number): void {
+    this.drawToy();
     const awake = this.isAwake(now);
     this.lamp = clamp01(this.lamp + (awake ? this.dt / 0.25 : -this.dt / 0.6));
     const up = awake || this.lamp > 0; // she lies down again once the lamp has faded

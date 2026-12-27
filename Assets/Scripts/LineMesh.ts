@@ -54,15 +54,15 @@ export class GlowMesh {
     return object;
   }
 
-  /** Brightness for each group from its position. When everything is dark, nothing is drawn at all. */
-  light(at: (x: number, y: number, z: number) => number): void {
+  /** Brightness for each group from its position and number. When everything is dark, nothing is drawn at all. */
+  light(at: (x: number, y: number, z: number, group: number) => number): void {
     const buffer = this.buffer;
     let o = 3;
     let any = false;
     for (let g = 0; g < this.centers.length; g++) {
       const c = this.centers[g];
       const col = this.colors[g];
-      const b = at(c[0], c[1], c[2]);
+      const b = at(c[0], c[1], c[2], g);
       if (b > 0.004) any = true;
       for (let i = 0; i < this.sizes[g]; i++, o += FLOATS) {
         buffer[o] = col[0] * b;
@@ -218,7 +218,7 @@ export class RoundRectFill extends GlowMesh {
   }
 }
 
-/** The border of a rounded rectangle, and straight lines inside it: [x1, y1, x2, y2]. */
+/** The border of a rounded rectangle (group 0), and straight lines inside it: [x1, y1, x2, y2]. */
 export class RoundRectLines extends GlowMesh {
   constructor(w: number, h: number, radius: number, width: number, color: P3, inside: number[][] = [], insideColor = color, insideWidth = 0.5) {
     super();
@@ -279,6 +279,7 @@ export class GlowDisc extends GlowMesh {
 export class SolidMesh {
   private data: number[] = [];
   private indices: number[] = [];
+  private builder!: MeshBuilder;
 
   private face(points: P3[], out: P3, color: P3): void {
     const shade = 0.78 + 0.22 * out[1] + 0.08 * out[2]; // bright from above, no real light needed
@@ -330,5 +331,13 @@ export class SolidMesh {
     const visual = object.createComponent("Component.RenderMeshVisual") as RenderMeshVisual;
     visual.mesh = builder.getMesh();
     visual.mainMaterial = material;
+    this.builder = builder;
+  }
+
+  /** Every color times this. 1 is how it was built. */
+  light(level: number): void {
+    this.builder.eraseVertices(0, this.builder.getVerticesCount());
+    this.builder.appendVerticesInterleaved(this.data.map((v, i) => (i % FLOATS > 2 && i % FLOATS < 6 ? v * level : v)));
+    this.builder.updateMesh();
   }
 }
