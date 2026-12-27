@@ -73,7 +73,7 @@ Each one can be checked in Lens Studio's preview.
 - How loud things are is a model we chose. Only the mat's effect comes from measurements: on a Korean heated floor, three mats cut light impacts by about 23 to 27 dB and heavy impacts (a rubber ball) by about 1 to 4 dB (values read from figure 3 of https://dael.euracoustics.org/confs/fa2025/data/articles/000618.pdf).
 
 ## A decision we reversed
-The first version said the mat protects her from everything. Then we read the measurements above. A mat stops a toy and barely touches a footstep, so the middle of the Lens was turned around: the mat works, and then you walk on it and she wakes up anyway.
+The first plan said the mat protects her from everything. Then we read the measurements above. A mat stops the knock of a toy but barely helps with a heavy thud. The study used a rubber ball, not feet; treating a footstep as a heavy thud is our choice. So the middle of the Lens was turned around: the mat works, and then you walk on it and she wakes up anyway.
 
 ## Build notes for CLAD
 - Build for SPECS so it runs and can be demonstrated in Lens Studio's preview. No SPECS device is available.
