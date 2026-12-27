@@ -7,6 +7,7 @@ import { Say } from "./Story";
 
 const CREAM = "#fff6e6";
 const EM = 43.886; // text size that makes one em 1 cm tall
+const WALK_WORDS = 0.75; // scale of the words that are placed from where you stand: they are nearer
 const FARTHEST = 600; // cm, how far away the mat can be dragged
 export const AIMED_AT = 1.2; // how much brighter the toy and the mat's border get while a hand aims at or holds them
 
@@ -53,7 +54,7 @@ export class Words {
     this.object = child("Words", parent);
     this.main = write(this.object, 11.4, rgb(CREAM));
     const below = child("Small Words", this.object);
-    below.getTransform().setLocalPosition(new vec3(0, -11, 0));
+    below.getTransform().setLocalPosition(new vec3(0, -9.5, 0));
     this.small = write(below, 6.3, rgb("#ffe2b4"));
     this.object.enabled = false;
   }
@@ -63,6 +64,7 @@ export class Words {
     if (!say) return;
     if (this.main.text !== say.main) this.main.text = say.main;
     if (this.small.text !== (say.small ?? "")) this.small.text = say.small ?? "";
+    this.object.getTransform().setLocalScale(vec3.one().uniformScale(typeof say.at === "string" ? WALK_WORDS : 1));
     this.object.getTransform().setLocalPosition(new vec3(at[0], at[1], at[2]));
     face(this.object.getTransform(), eye);
   }
@@ -112,7 +114,7 @@ export class PlayMat {
       if (p) this.goal = null;
     });
     pinch.onTriggerUpdate.add((e) => {
-      const p = this.grip ? this.under(e.interactor) : null;
+      const p = this.grip && this.canDrag ? this.under(e.interactor) : null;
       if (p) this.goal = { x: p.x - this.grip!.x, z: p.z - this.grip!.z };
     });
     const end = (): void => {
@@ -144,12 +146,6 @@ export class PlayMat {
     this.object.getTransform().setLocalPosition(new vec3(spot.x, 0.4, spot.z));
   }
 
-  /** Lets go of any hand and slides over. */
-  slideTo(spot: Spot): void {
-    this.grip = null;
-    this.goal = { ...spot };
-  }
-
   update(dt: number): void {
     if (!this.object.enabled) this.hovered = false;
     const bright = this.canDrag && (this.hovered || this.grip !== null);
@@ -159,10 +155,9 @@ export class PlayMat {
     }
     if (!this.goal) return;
     const goal = this.goal;
-    const u = 1 - Math.exp(-dt * (this.grip ? 25 : 6));
+    const u = 1 - Math.exp(-dt * 25);
     this.place({ x: this.spot.x + (goal.x - this.spot.x) * u, z: this.spot.z + (goal.z - this.spot.z) * u });
-    if (this.grip || Math.hypot(goal.x - this.spot.x, goal.z - this.spot.z) > 0.2) this.goal = goal;
-    else this.place(goal);
+    this.goal = goal;
   }
 }
 
@@ -172,7 +167,6 @@ export class AgainButton {
 
   constructor(parent: SceneObject, material: Material, onPinch: () => void) {
     this.object = child("Again Button", parent);
-    this.object.getTransform().setLocalPosition(new vec3(12, 7, -178));
     const fill = new RoundRectFill(32, 12, 6, dim(rgb(CREAM), 0.16));
     fill.build("Pill Surface", this.object, material);
     fill.light(() => 1);

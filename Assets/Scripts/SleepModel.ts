@@ -7,10 +7,9 @@ export type Spot = { x: number; z: number };
 
 export const MAT_SIZE = { w: 130, d: 96 };
 export const MAT_START: Spot = { x: 0, z: -215 };
-export const MAT_WALK: Spot = { x: 18, z: -245 };
 export const MAT_FACTOR = { toy: 0.18, foot: 0.85 };
 export const STEP_LENGTH = 62;
-const HEAD: Spot = { x: -50, z: -330 };
+const HEAD: Spot = { x: -70, z: -240 };
 const DEPTH = 221; // from the floor down to the pillow
 const WAKE_AT = 0.6;
 const WAKE_DELAY = 0.55;
@@ -41,6 +40,11 @@ export class SleepModel {
 
   decay(seconds: number): void {
     this.sum = Math.max(0, this.sum - seconds * FORGET_PER_SECOND);
+  }
+
+  /** If she is awake, her time awake starts over from now. */
+  stayAwake(now: number): void {
+    if (this.awakeAt !== null) this.awakeAt = Math.max(this.awakeAt, now);
   }
 
   /** True once, at the moment she falls back asleep. */

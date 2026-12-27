@@ -1,8 +1,10 @@
 // The order of things and the words on screen. No Lens Studio API in here, so it can be tested with plain Node.
 // quiet -> hold -> bare (toy on the bare floor) -> mat -> matDrop (same toy, on the mat) -> walk -> slow -> free
+import type { Spot } from "./SleepModel";
+
 export type Step = "quiet" | "hold" | "bare" | "mat" | "matDrop" | "walk" | "slow" | "free";
-/** Words, and where they stand: cm, real floor at y 0, forward -z. */
-export type Say = { main: string; small?: string; at: [number, number, number] };
+/** Words, and where they stand: cm, real floor at y 0, forward -z. "bed" is toward her bed, "ahead" is where you look. */
+export type Say = { main: string; small?: string; at: [number, number, number] | "bed" | "ahead" };
 
 export const SAY = {
   sleeps: { main: "Someone sleeps below.", at: [0, 30, -330] } as Say,
@@ -10,14 +12,28 @@ export const SAY = {
   wokeByToy: { main: "You woke her.", at: [0, 30, -235] } as Say,
   drag: { main: "Drag the mat.", at: [0, 14, -281] } as Say,
   still: { main: "Still asleep.", at: [0, 30, -245] } as Say,
-  wokeByFoot: { main: "You woke her.", at: [12, 24, -345] } as Say,
-  lesson: { main: "Mats stop toys.\nNot feet.", at: [12, 24, -345] } as Say,
-  slower: { main: "Slower.", at: [12, 8, -345] } as Say,
-  end: { main: "She slept through it.", small: "1 mat, 6 slow steps", at: [12, 8, -345] } as Say,
+  walkOver: { main: "Walk over the mat.\nThen look back.", at: "bed" } as Say,
+  wokeByFoot: { main: "You woke her.", at: "bed" } as Say,
+  lesson: { main: "Mats stop toys.\nNot feet.", at: "bed" } as Say,
+  goBack: { main: "Go back.\nSlower.", at: "bed" } as Say,
+  lookBack: { main: "Look back.", at: "ahead" } as Say,
+  end: { main: "She slept through it.", small: "1 mat, 6 slow steps", at: "bed" } as Say,
 };
 
 const STEPS_NEEDED = 6;
 const WAIT = 3; // seconds before a step that did nothing starts over
+const NEAR_BED = 100; // cm. Closer than this, the bed is under you and gives no direction
+
+/** A place on the floor this far from the viewer toward the bed, or where they look if there is no bed or it is too near. */
+export function ahead(viewer: Spot, look: Spot, bed: Spot | null, far: number, right = 0): Spot {
+  let { x, z } = look;
+  if (bed && Math.hypot(bed.x - viewer.x, bed.z - viewer.z) > NEAR_BED) {
+    x = bed.x - viewer.x;
+    z = bed.z - viewer.z;
+  }
+  const l = Math.hypot(x, z) || 1;
+  return { x: viewer.x + (x * far - z * right) / l, z: viewer.z + (z * far + x * right) / l };
+}
 
 export class Story {
   step: Step = "quiet";
@@ -32,7 +48,14 @@ export class Story {
   private softSteps = 0;
   private lastStep = 0;
   private lastSound: "toy" | "foot" = "toy";
+  private softDone = -1; // when the last soft step that was needed came
   private wokeAt = -1;
+  private metAt = -1; // when she was first in view, awake
+
+  /** You woke her with your feet and have not looked at her yet. She waits for you. */
+  get unseen(): boolean {
+    return this.step === "walk" && this.wokeAt >= 0 && this.metAt < 0;
+  }
 
   enter(step: Step, now: number): Step {
     this.step = step;
@@ -43,7 +66,9 @@ export class Story {
     this.placed = false;
     this.steps = 0;
     this.softSteps = 0;
+    this.softDone = -1;
     this.wokeAt = -1;
+    this.metAt = -1;
     return step;
   }
 
@@ -65,14 +90,15 @@ export class Story {
 
   footstep(now: number, soft: boolean): void {
     this.steps++;
-    if (soft) this.softSteps++;
+    if (soft && ++this.softSteps === STEPS_NEEDED) this.softDone = now;
     this.lastStep = now;
     this.lastSound = "foot";
   }
 
-  /** Every frame. Returns a step when one starts, also when the same one starts over. */
-  update(now: number, awake: boolean): Step | null {
+  /** Every frame. inView: is she, or her bed while she sleeps, in view. Returns a step when one starts, also when the same one starts over. */
+  update(now: number, awake: boolean, inView: boolean): Step | null {
     if (awake && this.wokeAt < 0) this.wokeAt = now;
+    if (awake && inView && this.metAt < 0) this.metAt = now;
     const woke = this.wokeAt >= 0;
     const t = now - this.since;
     const up = now - this.wokeAt;
@@ -90,10 +116,16 @@ export class Story {
         if (woke) return awake ? null : this.enter("mat", now);
         return t > WAIT ? this.enter("hold", now) : null;
       case "walk":
-        if (woke) {
-          if (up > 1.8) this.says = SAY.lesson;
-          return up > 4.4 ? this.enter("slow", now) : null;
+        if (this.unseen) {
+          this.says = up > 1.2 ? SAY.lookBack : null;
+          return null;
         }
+        if (woke) {
+          const met = now - this.metAt;
+          this.says = met < 1.2 ? SAY.wokeByFoot : SAY.lesson;
+          return met > 3.8 ? this.enter("slow", now) : null;
+        }
+        this.says = t > 0.3 && this.steps === 0 ? SAY.walkOver : null;
         return this.steps >= STEPS_NEEDED && now - this.lastStep > WAIT ? this.enter("walk", now) : null;
       case "free":
         if (woke && !awake) this.wokeAt = -1;
@@ -113,7 +145,9 @@ export class Story {
       this.says = after > 1.2 ? SAY.still : null;
       return after > 3.7 ? this.enter("walk", now) : null;
     }
-    this.says = this.steps === 0 ? SAY.slower : null;
-    return this.softSteps >= STEPS_NEEDED && now - this.lastStep > 0.85 ? this.enter("free", now) : null;
+    const done = this.softDone >= 0 && now - this.softDone > 0.85;
+    if (done && inView) return this.enter("free", now);
+    this.says = done ? SAY.lookBack : this.steps === 0 ? SAY.goBack : null;
+    return null;
   }
 }

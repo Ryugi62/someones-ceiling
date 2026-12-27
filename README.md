@@ -2,7 +2,7 @@
 
 **Your floor is someone's ceiling.**
 
-A Lens for SPECS, for people who live above other people. Drop a toy and the floor turns to glass where the sound passes: there is a girl asleep in the room below, and you just woke her. Put a mat down and the toy stops mattering. Then walk across that same mat, and she wakes up anyway.
+A Lens for SPECS, for people who live above other people. Drop a toy and the floor turns to glass where the sound passes: there is a girl asleep in the room below, and you just woke her. Put a mat down and the toy stops mattering. Then walk across that same mat, and she wakes up anyway. You see it when you turn round: your prints on the mat, and her, awake. Walk back slowly, and she sleeps.
 
 Mats stop toys. Not feet. The only thing that helps with feet is how you walk.
 

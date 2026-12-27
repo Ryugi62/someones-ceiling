@@ -4,16 +4,16 @@ import { Interactable } from "InteractionKit.lspkg/Components/Interaction/Intera
 import { InteractableManipulation } from "InteractionKit.lspkg/Components/Interaction/InteractableManipulation/InteractableManipulation";
 import { GlowDisc, LineMesh, P3, RingMesh, rgb, SolidMesh } from "./LineMesh";
 import { AgainButton, AIMED_AT, Footprints, PlayMat, Words } from "./Props";
-import { drawRoom, drawSitting, drawSleeping, HEAD_AWAKE, LAMP } from "./RoomBelow";
-import { footStrength, Kind, MAT_START, MAT_WALK, SleepModel, STEP_LENGTH, toyStrength } from "./SleepModel";
-import { SAY, Step, Story } from "./Story";
+import { BED, drawRoom, drawSitting, drawSleeping, HEAD_AWAKE, LAMP } from "./RoomBelow";
+import { footStrength, Kind, MAT_START, SleepModel, STEP_LENGTH, toyStrength } from "./SleepModel";
+import { ahead, Say, SAY, Step, Story } from "./Story";
 import { Walk } from "./Walk";
 
 const EYE_HEIGHT = 160; // used when the floor cannot be measured
 const FLOOR_SEARCH = 1; // seconds to compare surfaces after the first one is seen
 const GRAVITY = 981;
 const TOY_START = new vec3(0, 45, -215);
-const TOY_ASIDE = new vec3(-55, 40, -190); // in free play, clear of the last words
+const TOY_ASIDE = new vec3(50, 40, -190); // in free play, right of the last words and above the Again button
 const SOUND_SPEED = 620; // cm per second
 const MAX_SOUNDS = 10;
 const SOUND_LIFE = 7; // after this a sound no longer lights anything
@@ -23,6 +23,8 @@ const GLOW_RADIUS = 165;
 const GIRL_MOST = 0.8; // light adds to the floor behind it: any brighter and red is full, so she turns yellow
 const MAT_BESIDE = { x: 95, z: -215 }; // where the mat waits to be dragged
 const LOUD = 0.14; // a footstep this strong after the mat leaves a loud print (normal walk .19, slow walk .09)
+const WORDS = { far: 215, high: 44, endHigh: 46 }; // the words during the walks, from where you stand. The last ones clear the mat's border
+const AGAIN = { far: 150, right: 42, high: 7 };
 const EDGE = { ahead: 100, w: 26, h: 44 }; // her lamp's glow at the edge of the view
 
 type Sound = { x: number; z: number; t: number; s: number };
@@ -77,6 +79,8 @@ export class SomeonesCeiling extends BaseScriptComponent {
   private footSpeaker!: AudioComponent;
   private girlSpeaker!: AudioComponent;
   private words!: Words;
+  private said: Say | null = null;
+  private wordsAt: P3 = [0, 0, 0]; // worked out once, when the words appear
   private mat!: PlayMat;
   private again!: AgainButton;
   private prints!: Footprints;
@@ -190,11 +194,10 @@ export class SomeonesCeiling extends BaseScriptComponent {
       this.mat.object.enabled = true;
     }
     if (!this.mat.object.enabled && (step === "matDrop" || step === "walk" || step === "slow" || step === "free")) {
-      this.mat.place(step === "matDrop" ? MAT_START : MAT_WALK);
+      this.mat.place(MAT_START);
       this.mat.object.enabled = true;
     }
     const walking = step === "walk" || step === "slow";
-    if (walking) this.mat.slideTo(MAT_WALK);
     this.mat.canDrag = !walking;
 
     // During the mat step the toy stays where it fell.
@@ -205,6 +208,19 @@ export class SomeonesCeiling extends BaseScriptComponent {
     }
     this.toyGrab.setCanTranslate(step !== "mat");
     this.again.object.enabled = step === "free";
+    if (step === "free") {
+      const at = this.fromViewer("bed", AGAIN.far, AGAIN.high, AGAIN.right);
+      this.again.object.getTransform().setLocalPosition(new vec3(at[0], at[1], at[2]));
+      print(`[again] at ${at.map((v) => v.toFixed(0)).join(", ")}`);
+    }
+  }
+
+  /** A place this far from the viewer: toward her bed, or where they look. */
+  private fromViewer(toward: "bed" | "ahead", far: number, high: number, right = 0): P3 {
+    const p = this.camera.getWorldPosition().sub(this.root.getTransform().getWorldPosition());
+    const look = this.camera.getWorldRotation().multiplyVec3(new vec3(0, 0, -1));
+    const at = ahead(p, look, toward === "bed" ? { x: BED[0], z: BED[2] } : null, far, right);
+    return [at.x, high, at.z];
   }
 
   private takeSteps(now: number): void {
@@ -434,8 +450,10 @@ export class SomeonesCeiling extends BaseScriptComponent {
       this.girlSpeaker.play(1);
     }
     this.wasAwake = awake;
-    const next = this.story.update(now, awake);
+    if (this.story.unseen) this.model.stayAwake(now);
+    const next = this.story.update(now, awake, this.onView(awake ? HEAD_AWAKE : BED).seen);
     if (next) this.begin(next);
+    if (this.story.says === SAY.end) this.keepFaint(now);
     this.draw(now);
   }
 
@@ -445,33 +463,49 @@ export class SomeonesCeiling extends BaseScriptComponent {
     return this.model.awakeAt !== null && now >= this.model.awakeAt;
   }
 
-  /** Words about the toy stand behind the toy, wherever it fell. */
+  /** Keeps the sleeping outline at its full, faint light. If it had faded, it comes back softly. */
+  private keepFaint(now: number): void {
+    const seen = now - this.seenAt;
+    if (seen >= 4) this.seenAt = now;
+    else if (seen > 3.2) this.seenAt = now - 3.2; // just before it starts to fade
+  }
+
+  /** Words about the toy stand behind the toy, wherever it fell. Words during the walks stay where they appeared. */
   private drawWords(eye: vec3): void {
     const say = this.story.says;
-    let at: P3 = say ? say.at : [0, 0, 0];
-    if (say && (say === SAY.wokeByToy || say === SAY.still)) {
-      const toy = this.toy.getLocalPosition();
-      at = [at[0] + toy.x - TOY_START.x, at[1], at[2] + toy.z - TOY_START.z];
+    if (say && typeof say.at !== "string") {
+      this.wordsAt = say.at;
+      if (say === SAY.wokeByToy || say === SAY.still) {
+        const toy = this.toy.getLocalPosition();
+        this.wordsAt = [say.at[0] + toy.x - TOY_START.x, say.at[1], say.at[2] + toy.z - TOY_START.z];
+      }
+    } else if (say && say !== this.said) {
+      this.wordsAt = this.fromViewer(say.at as "bed" | "ahead", WORDS.far, say === SAY.end ? WORDS.endHigh : WORDS.high);
+      print(`[words] ${say.main.replace("\n", " / ")} at ${this.wordsAt.map((v) => v.toFixed(0)).join(", ")}`);
     }
-    this.words.show(say, at, eye);
+    this.said = say;
+    this.words.show(say, this.wordsAt, eye);
+  }
+
+  /** Where a spot is from the camera. out: how far off the middle of the view, seen: is it inside. */
+  private onView(spot: P3): { q: vec3; out: number; seen: boolean } {
+    const at = this.root.getTransform().getWorldPosition().add(new vec3(spot[0], spot[1], spot[2]));
+    const q = this.camera.getWorldRotation().invert().multiplyVec3(at.sub(this.camera.getWorldPosition()));
+    const hy = Math.tan(this.lens.fov / 2);
+    const out = Math.max(Math.abs(q.x) / (hy * this.lens.aspect), Math.abs(q.y) / hy);
+    return { q, out, seen: out < -q.z };
   }
 
   /** If she is awake outside the view, her lamp's glow leaks in from that edge. */
   private drawEdge(): void {
-    const eye = this.camera.getWorldPosition();
-    const turn = this.camera.getWorldRotation();
-    const her = this.root.getTransform().getWorldPosition().add(new vec3(HEAD_AWAKE[0], HEAD_AWAKE[1], HEAD_AWAKE[2]));
-    const q = turn.invert().multiplyVec3(her.sub(eye));
-    const hy = Math.tan(this.lens.fov / 2);
-    const hx = hy * this.lens.aspect;
-    const across = Math.abs(q.x) / hx;
-    const up = Math.abs(q.y) / hy;
-    const seen = q.z < 0 && across < -q.z && up < -q.z;
+    const { q, out, seen } = this.onView(HEAD_AWAKE);
     if (this.lamp <= 0 || seen) {
       this.edge.hide();
       return;
     }
-    const k = EDGE.ahead / Math.max(across, up, 0.001);
+    const eye = this.camera.getWorldPosition();
+    const turn = this.camera.getWorldRotation();
+    const k = EDGE.ahead / Math.max(out, 0.001);
     this.edgeTransform.setWorldPosition(eye.add(turn.multiplyVec3(new vec3(q.x * k, q.y * k, -EDGE.ahead))));
     this.edgeTransform.setWorldRotation(turn);
     this.edge.light(() => this.lamp);

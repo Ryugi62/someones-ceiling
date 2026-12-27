@@ -6,9 +6,10 @@ const FLOORBOARD = rgb("#6b5c48");
 const GIRL = rgb("#ffc46b");
 
 const FY = -255; // floor of the room below
-const BX = 10; // bed center
-const BZ = -330;
+const BX = -10; // bed center
+const BZ = -240;
 const BY = FY + 34; // top of the mattress
+export const BED: P3 = [BX, BY, BZ];
 const LX = BX - 128; // bedside lamp
 const LZ = BZ - 34;
 export const LAMP: P3 = [LX, FY + 70, LZ];
@@ -16,9 +17,9 @@ export const HEAD_AWAKE: P3 = [BX - 62, FY + 90, BZ];
 
 export function drawRoom(): LineMesh {
   const m = new LineMesh(WARM);
-  m.poly([[-200, FY, -495], [200, FY, -495], [200, FY, -165], [-200, FY, -165], [-200, FY, -495]], 0.7);
-  for (const x of [-200, 200]) m.seg([x, FY, -495], [x, FY + 70, -495], 0.7);
-  for (let x = -150; x <= 150; x += 50) m.seg([x, FY, -495], [x, FY, -165], 0.45, FLOORBOARD);
+  m.poly([[-220, FY, -405], [180, FY, -405], [180, FY, -75], [-220, FY, -75], [-220, FY, -405]], 0.7);
+  for (const x of [-220, 180]) m.seg([x, FY, -405], [x, FY + 70, -405], 0.7);
+  for (let x = -170; x <= 130; x += 50) m.seg([x, FY, -405], [x, FY, -75], 0.45, FLOORBOARD);
   // bed, headboard, pillow
   m.wire(BX, FY + 22, BZ, 196, 12, 104, 0.95);
   for (const a of [-96, 96]) for (const b of [-50, 50]) m.seg([BX + a, FY, BZ + b], [BX + a, FY + 22, BZ + b], 0.95);
@@ -27,8 +28,8 @@ export function drawRoom(): LineMesh {
   m.wire(BX - 84, FY + 34, BZ, 30, 8, 54, 0.7);
   // bedside table, wardrobe
   m.wire(LX, FY, LZ, 40, 42, 40, 0.8);
-  m.wire(140, FY, -470, 90, 120, 30, 0.7);
-  m.seg([95, FY + 60, -455], [185, FY + 60, -455], 0.7);
+  m.wire(120, FY, -380, 90, 120, 30, 0.7);
+  m.seg([75, FY + 60, -365], [165, FY + 60, -365], 0.7);
   // lamp
   m.seg([LX, FY + 42, LZ], [LX, FY + 62, LZ], 1);
   m.loop(LX, FY + 62, LZ, 13, 0, 13, "y", 0.9);

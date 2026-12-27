@@ -21,13 +21,15 @@ You are standing in your own living room at night, looking down at the floor. Yo
 
 ## Where things live
 All sizes in centimeters. Eye height 160, forward is -z.
-- Where the user is looking during the main task: down at the floor, 36 to 40 degrees below level.
+- Where the user is looking during the main task: down at the floor, 40 to 50 degrees below level.
 - Floor of the room below: y -255.
-- Her bed: centered at x 10, z -330, 196 x 104.
+- Her bed: centered at x -10, z -240, 196 x 104.
 - Toy car: 18 long, picked up to 45 high, dropped at x 0, z -215.
-- Play mat: 130 x 96. Starts at z -215, moves to x 18, z -245 for the walk.
+- Play mat: 130 x 96. Stays at x 0, z -215, also for the walks.
+- The walk: from (0, 0) over the mat to (80, -370), then the same way back. She is under your feet on the way, so you see her when you turn round, not while you walk.
 - Text: one line at a time, two lines at most, no panel behind it, standing just above the floor behind the thing it is about.
-- Again button: 32 x 12 pill at x 12, y 7, z -178.
+- Words during the walks: 215 cm from you toward the bed, 44 high, placed once when they appear.
+- Again button: 32 x 12 pill, 150 cm from you toward the bed and 42 to the right, 7 high.
 
 ## Hands and input
 - Toy: pinch to grab, let go to drop.
@@ -51,8 +53,8 @@ All sizes in centimeters. Eye height 160, forward is -z.
 3. Bare floor: she wakes. "You woke her."
 4. "Drag the mat."
 5. Same toy, on the mat: she sleeps on. "Still asleep."
-6. Walk across the mat at a normal pace: by the fifth step she is awake. "Mats stop toys. / Not feet."
-7. "Slower." Six slow steps. "She slept through it."
+6. "Walk over the mat. / Then look back." At a normal pace she is awake by the fifth step. You turn round and see your prints and her. "You woke her." "Mats stop toys. / Not feet."
+7. "Go back. / Slower." Six slow steps, then "Look back." She is still asleep. "She slept through it."
 
 ## Done criteria
 Each one can be checked in Lens Studio's preview.
