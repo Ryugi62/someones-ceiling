@@ -1,0 +1,56 @@
+- !<AssetImportMetadata/c59e1d37-8c73-4e50-b09e-5de1f9728259>
+  ImportedAssetIds:
+    TypeScriptAsset: !<reference> 16a6ec89-8584-4138-9ce7-6507358a4808
+  ImporterName: TypeScriptAssetImporter
+  PrimaryAsset: !<reference> 16a6ec89-8584-4138-9ce7-6507358a4808
+  PackageType: NotAPackage
+  LegacyPackagePolicy: ~
+  ExtraData:
+    {}
+  AssetDataMap:
+    TypeScriptAsset: !<own> cd2dea01-e9f1-4194-82db-b3f307437043
+  DependentFiles:
+    []
+  ImporterSettings: !<AssetImporterSettings>
+    {}
+  CompressionSettings: !<own> 00000000-0000-0000-0000-000000000000
+- !<TypeScriptAssetData/cd2dea01-e9f1-4194-82db-b3f307437043>
+  SvgIcon: ""
+  SetupScript:
+    code: ""
+  Description: ""
+  VersionMajor: 0
+  VersionMinor: 0
+  VersionPatch: 0
+  VersionPrerelease: ""
+  UpdateOrder: 0
+  RunInEditor: false
+  ComponentUid: 1cbc59c0-2347-49b8-8d2d-8932069db17a
+  ExportUid: 00000000-0000-0000-0000-000000000000
+  PackagePolicy: CanBeUnpacked
+  ScriptInputsHidden:
+    testDropAfter: false
+    testStopAfterImpact: false
+    thud: false
+    vertexColor: false
+  ScriptTypesHidden:
+    {}
+  ReadMe: !<reference> 00000000-0000-0000-0000-000000000000
+  DeclarationFile: !<reference> 00000000-0000-0000-0000-000000000000
+  Tags:
+    []
+  Attachments:
+    []
+  DefaultScriptInputs:
+    - vertexColor: !<reference.Material> 00000000-0000-0000-0000-000000000000
+      thud: !<reference.AudioTrackAsset> 00000000-0000-0000-0000-000000000000
+      testDropAfter: !<float> 0.000000
+      testStopAfterImpact: !<float> 0.000000
+  ScriptTypes:
+    -
+      {}
+  InputLines:
+    - '// @input Asset.Material vertexColor {"hint":"Unlit vertex color material"}'
+    - // @input Asset.AudioTrackAsset thud
+    - '// @input float testDropAfter {"hint":"For tests: seconds after start to call drop(). 0 = off"}'
+    - '// @input float testStopAfterImpact {"hint":"For tests: stop time this many seconds after the first impact. 0 = off"}'

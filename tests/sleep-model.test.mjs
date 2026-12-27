@@ -1,0 +1,12 @@
+import test from 'node:test'; import assert from 'node:assert/strict';
+import { SleepModel, footStrength, toyStrength, MAT_START, MAT_WALK } from '../Assets/Scripts/SleepModel.ts';
+const STEPS = [[-60,-120],[-35,-175],[5,-215],[30,-265],[60,-320],[100,-370]];
+const dropToy = mat => { const m = new SleepModel(); m.mat = mat; m.hit(0, -215, toyStrength(45), 1, 'toy'); return m; };
+const walk = (speed, gap) => { const m = new SleepModel(); m.mat = MAT_WALK; let wokeAt = 0, t = 0;
+  STEPS.forEach(([x, z], i) => { m.decay(gap); t += gap; m.hit(x, z, footStrength(speed), t, 'foot'); if (m.awakeAt !== null && !wokeAt) wokeAt = i + 1; }); return { m, wokeAt }; };
+test('bare floor toy wakes her, 0.55 s later', () => { const m = dropToy(null); assert.equal(m.sum.toFixed(2), '0.62'); assert.equal(m.awakeAt, 1.55); });
+test('same toy on the mat does not', () => { const m = dropToy(MAT_START); assert.equal(m.sum.toFixed(2), '0.11'); assert.equal(m.awakeAt, null); });
+test('normal walk over the mat wakes her on step five', () => assert.equal(walk(113, .5).wokeAt, 5));
+test('six slow steps do not', () => assert.equal(walk(55, .95).wokeAt, 0));
+test('a mat moved far away is a bare floor', () => assert.equal(dropToy({ x: 400, z: -215 }).awakeAt, 1.55));
+test('three seconds awake, then asleep again from zero', () => { const m = dropToy(null); assert.equal(m.settle(4.5), false); assert.equal(m.settle(4.6), true); assert.equal(m.awakeAt, null); assert.equal(m.sum, 0); });
