@@ -337,6 +337,7 @@
       thud: !<reference.AudioTrackAsset> 28a9bfd1-ac74-405f-9d18-d86ed78f491a
       stepSound: !<reference.AudioTrackAsset> c3c0eb4a-3f86-4c0c-88a7-302cf45dd20d
       rustle: !<reference.AudioTrackAsset> db8f461a-6b03-4c17-b9ea-25bd9c22fc7c
+      night: !<reference.AudioTrackAsset> f356d068-4c56-474c-92ca-67dd44ba70b3
       testStep: ""
       testDropAfter: !<float> 0.000000
       testStopAfterImpact: !<float> 0.000000

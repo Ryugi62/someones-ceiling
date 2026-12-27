@@ -17,6 +17,7 @@ const TOY_ASIDE = new vec3(-55, 40, -190); // in free play, clear of the last wo
 const SOUND_SPEED = 620; // cm per second
 const MAX_SOUNDS = 10;
 const SOUND_LIFE = 7; // after this a sound no longer lights anything
+const NIGHT_VOLUME = 0.5;
 const RING_LIFE = 1.6;
 const GLOW_RADIUS = 165;
 const GIRL_MOST = 0.8; // light adds to the floor behind it: any brighter and red is full, so she turns yellow
@@ -46,6 +47,9 @@ export class SomeonesCeiling extends BaseScriptComponent {
 
   @input
   rustle!: AudioTrackAsset;
+
+  @input
+  night!: AudioTrackAsset;
 
   @input
   @hint("For tests: start at this step (hold, mat, matDrop, walk, slow, free). Empty = off")
@@ -140,6 +144,7 @@ export class SomeonesCeiling extends BaseScriptComponent {
     this.footSpeaker = this.speaker("Foot Sound", this.stepSound);
     this.girlSpeaker = this.speaker("Blanket Sound", this.rustle);
     this.girlSpeaker.getTransform().setLocalPosition(new vec3(HEAD_AWAKE[0], HEAD_AWAKE[1], HEAD_AWAKE[2]));
+    this.startNight();
     this.reset();
     if (this.testStep) this.begin(this.story.enter(this.testStep as Step, this.clock));
 
@@ -356,6 +361,14 @@ export class SomeonesCeiling extends BaseScriptComponent {
     spatial.distanceEffect.minDistance = 200;
     spatial.distanceEffect.maxDistance = 1500;
     return audio;
+  }
+
+  /** The hush of the night: from everywhere, for as long as the Lens runs. */
+  private startNight(): void {
+    const audio = this.child("Night Sound", this.root).createComponent("Component.AudioComponent") as AudioComponent;
+    audio.audioTrack = this.night;
+    audio.volume = NIGHT_VOLUME;
+    audio.play(-1);
   }
 
   // --- What happens -----------------------------------------------------------------------------------------------
